@@ -60,6 +60,10 @@ void AnalogInput::setRange(float outLow, float outHigh, boolean quantiseOutput) 
 	// Keep the inverse ratio so we only multiply during update
 	inverseRatio = 1.0 / inToOutRatio;
 
+	// The output mapping has changed (start-up, or a bank change with a different number of
+	// files), so take the next reading straight away instead of waiting for the hysteresis.
+	requantise = true;
+
 //	currentValue = outLow;
 }
 
@@ -102,9 +106,19 @@ boolean AnalogInput::update() {
 		if(quantise) {
 			int newValue = (int) (inputValue * inverseRatio) + outputLow;
 
-			if(newValue != currentValue) {
-				// Check for hysteresis threshold
-				if(abs(inputValue - valueAtLastChange) > borderThreshold || newValue > START_VALUE) {
+			if(requantise) {
+				// First reading since setRange(): accept it, and anchor the hysteresis here
+				// even if the value is unchanged.
+				requantise = false;
+				valueAtLastChange = inputValue;
+				if(newValue != currentValue) {
+					currentValue = newValue;
+					return true;
+				}
+			} else if(newValue != currentValue) {
+				// Hysteresis: only change once the input has moved more than borderThreshold
+				// since the last change, so noise at a boundary can't flip the value back and forth.
+				if(abs(inputValue - valueAtLastChange) > borderThreshold) {
 					valueAtLastChange = inputValue;
 					currentValue = newValue;
 					D(

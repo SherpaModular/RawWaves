@@ -44,8 +44,11 @@ void Interface::init(int fileSize, int channels, const Settings& settings, PlayS
         float lowNote = settings.lowNote + 0.5;
         startCVInput.setRange(lowNote, lowNote + settings.noteRange, quantiseRootCV);
         startPotInput.setRange(0.0,48, quantiseRootPot);
-        startCVInput.borderThreshold = 64;
-        startPotInput.borderThreshold = 64;
+        // RM1 used 64 on its 13-bit ADC. Keep the same fraction of the range on this 10-bit ADC
+        // (8 counts: about a third of a semitone at the default noteRange). Otherwise the hysteresis
+        // would block single-note steps.
+        startCVInput.borderThreshold = (64 * ADC_MAX_VALUE) / 8192;
+        startPotInput.borderThreshold = (64 * ADC_MAX_VALUE) / 8192;
     } else {
     	D(Serial.print("Set Start Range ");Serial.println(ADC_MAX_VALUE / startCVDivider););
     	startPotInput.setRange(0.0, ADC_MAX_VALUE / startCVDivider, false);
