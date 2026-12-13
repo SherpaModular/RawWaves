@@ -2,6 +2,7 @@
 #include "Arduino.h"
 
 #include "RawWaves.h"
+#include "AnalogInput.h" // ADC_MAX_VALUE
 
 #ifdef DEBUG_ENGINE
 #define D(x) x
@@ -104,6 +105,7 @@ void AudioEngine::changeTo(AudioFileInfo* fileInfo, unsigned long start) {
 	);
 
 	uint32_t pos = 0;
+	uint32_t now = millis();
 
 	if (settings->looping && currentFileInfo != NULL) {
 		D(
@@ -111,27 +113,20 @@ void AudioEngine::changeTo(AudioFileInfo* fileInfo, unsigned long start) {
 			Serial.println(elapsed);
 		);
 		if(settings->loopMode == LOOP_MODE_RADIO) {
-			currentFileInfo->startPlayFrom += ((elapsed * currentFileInfo->getSampleRate() * 2) / 1000);
-			if(currentFileInfo->startPlayFrom % currentFileInfo->getBytesPerSample() != 0) {
-				currentFileInfo->startPlayFrom -= currentFileInfo->startPlayFrom % currentFileInfo->getBytesPerSample();
-			}
-			pos = (fileInfo->startPlayFrom + ((elapsed * fileInfo->getSampleRate()) / 1000));
+			// Every station keeps its own clock, as if it had been playing all along.
+			pos = fileInfo->radioPosition(now);
 		} else if(settings->loopMode == LOOP_MODE_CONTINUE) {
-			pos = currentPlayer->offset() * fileInfo->size;
+			pos = PlayPosition::toFrame(currentPlayer->offset() * fileInfo->size, fileInfo->size, fileInfo->getFrameBytes());
 		} else if(settings->loopMode == LOOP_MODE_START_POINT) {
-			pos = (start * fileInfo->size) >> 13;
+			pos = fileInfo->positionFromKnob(start, ADC_MAX_VALUE);
 		}
 
 	} else {
 		// set start from arg
-		pos = (start * fileInfo->size) >> 13;
+		pos = fileInfo->positionFromKnob(start, ADC_MAX_VALUE);
 	}
 
-	if(pos % fileInfo->getBytesPerSample() != 0) {
-		pos -= pos % fileInfo->getBytesPerSample();
-	}
-
-	fileInfo->startPlayFrom = pos % fileInfo->size;
+	fileInfo->setStart(pos, now);
 
 	D(
 		Serial.print("AE: start play from ");
@@ -207,14 +202,13 @@ void AudioEngine::setPlaybackSpeed(float speed) {
 }
 
 void AudioEngine::skipTo(uint32_t pos) {
-	// In the original Radio Music, with Teensy 3.2, pos was expected from 0 -> 8192, since the ADC_BITS was 13
-	// The Teensy 4 has ADC_BITS of 10. Thus we change this to 0 -> 1024
-	uint32_t samplePos = ((float)pos / 1024.0) * (currentFileInfo->size / currentFileInfo->getBytesPerSample());
+	// pos is a START value, 0 - ADC_MAX_VALUE (1024 on the Teensy 4's 10-bit ADC)
+	uint32_t bytePos = currentFileInfo->positionFromKnob(pos, ADC_MAX_VALUE);
 	D(
 		Serial.print("AE: Skip To ");
-		Serial.println(samplePos);
+		Serial.println(bytePos);
 	);
-	currentFileInfo->startPlayFrom = (samplePos * currentFileInfo->getBytesPerSample()) % currentFileInfo->size;
+	currentFileInfo->setStart(bytePos, millis());
 	currentPlayer->skipTo(currentFileInfo->startPlayFrom);
 	elapsed = 0;
 }

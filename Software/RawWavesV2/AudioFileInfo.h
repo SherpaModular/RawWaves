@@ -2,6 +2,7 @@
 #define AudioFileInfo_h
 
 #include <Arduino.h>
+#include "PlayPosition.h"
 
 #define CHANNELS_MASK B00000001
 #define MONO 		  0
@@ -48,6 +49,28 @@ public:
 	// Store where playback ended if we want to resume
 	uint32_t startPlayFrom = 0;
 
+	// Radio mode: this station was at radioAnchorPos when millis() was radioAnchorMillis, and keeps
+	// advancing in real time while other stations play. The defaults mean "started at power-on".
+	uint32_t radioAnchorPos = 0;
+	uint32_t radioAnchorMillis = 0;
+
+	// Start playback from pos (a byte offset on a frame), and restart the radio clock there.
+	void setStart(uint32_t pos, uint32_t nowMillis) {
+		startPlayFrom = pos;
+		radioAnchorPos = pos;
+		radioAnchorMillis = nowMillis;
+	}
+
+	// Byte offset for a START value (0 - knobRange) spread over the whole file.
+	uint32_t positionFromKnob(uint32_t knob, uint32_t knobRange) {
+		return PlayPosition::fromKnob(knob, knobRange, size, getFrameBytes());
+	}
+
+	// Radio mode: where this station is now, having kept playing since it was last anchored.
+	uint32_t radioPosition(uint32_t nowMillis) {
+		return PlayPosition::radio(radioAnchorPos, nowMillis - radioAnchorMillis, getSampleRate(), size, getFrameBytes());
+	}
+
 	void setChannels(uint8_t channels) {
 		if(channels == 2) {
 			format |= 1;
@@ -87,6 +110,11 @@ public:
 
 	uint8_t getBytesPerSample() {
 		return BIT_DEPTHS[(format & BIT_DEPTH_MASK) >> 1] >> 3;
+	}
+
+	// Bytes per frame: one sample for every channel
+	uint32_t getFrameBytes() {
+		return getBytesPerSample() * getChannels();
 	}
 
 	// Bytes per second
