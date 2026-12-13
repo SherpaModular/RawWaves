@@ -144,7 +144,10 @@ void FileScanner::scanDirectory(File* dir) {
 		currentFilename = currentFile.name();
 		boolean addFile = false;
 
-		if (currentFilename.startsWith("_") != 0) {
+		// Skip names starting with "_", and hidden files and folders starting with ".". macOS writes
+		// a "._name" file next to each file it copies to a FAT card (and folders like .Trashes and
+		// .Spotlight-V100). A "._name.raw" would otherwise be played as a station of noise.
+		if (currentFilename.startsWith("_") || currentFilename.startsWith(".")) {
 			currentFile.close();
 			continue;
 		}
