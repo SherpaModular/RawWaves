@@ -36,6 +36,9 @@ class AnalogInput {
 		// Use hysteresis thresholds at value boundaries
 		boolean hysteresis = false;
 
+		// Set by setRange(): the next quantised reading is taken without hysteresis.
+		boolean requantise = true;
+
 		// Clamp output to int
 		boolean quantise = false;
 
